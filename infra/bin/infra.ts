@@ -2,11 +2,13 @@
 import * as cdk from 'aws-cdk-lib/core';
 import { DeployWebAppStack } from '../lib/deploy-web-app-stack';
 import { ProductServiceStack } from "../lib/product-service/product-service-stack";
-import { ImportServiceStack } from '../lib/product-service/import-service-stack';
+import { ImportServiceStack } from '../lib/import-service/import-service-stack';
 
 const app = new cdk.App();
 const productServiceStack = new ProductServiceStack(app, "ProductServiceStack", {});
-const importServiceStack = new ImportServiceStack(app, "ImportServiceStack", {})
+const importServiceStack = new ImportServiceStack(app, "ImportServiceStack", {
+  catalogItemsQueue: productServiceStack.catalogItemsQueue,
+})
 new DeployWebAppStack(app, 'InfraStack', {
   apiDomainName: productServiceStack.apiDomain,
   /* If you don't specify 'env', this stack will be environment-agnostic.

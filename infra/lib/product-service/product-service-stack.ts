@@ -1,4 +1,6 @@
-import { Stack, StackProps, aws_dynamodb as dynamodb, RemovalPolicy, Duration, CfnOutput } from 'aws-cdk-lib';
+import { Stack, StackProps, aws_dynamodb as dynamodb, RemovalPolicy, Duration, CfnOutput, aws_sqs as sqs, aws_sns as sns } from 'aws-cdk-lib';
+import { SqsEventSource } from "aws-cdk-lib/aws-lambda-event-sources";
+import * as subscriptions from 'aws-cdk-lib/aws-sns-subscriptions';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as apigateway from 'aws-cdk-lib/aws-apigateway';
 import { Construct } from 'constructs';
@@ -7,6 +9,7 @@ import { PRODUCTS_TABLE_NAME, STOCK_TABLE_NAME } from './db/client';
 
 export class ProductServiceStack extends Stack {
   public readonly apiDomain: string;
+  public readonly catalogItemsQueue: sqs.Queue;
 
   constructor(scope: Construct, id: string, props?: StackProps) {
     super(scope, id, props);
@@ -89,6 +92,38 @@ export class ProductServiceStack extends Stack {
 
     const productByIdResource = productsResource.addResource('{productId}');
     productByIdResource.addMethod('GET', new apigateway.LambdaIntegration(getProductsById));
+ 
+    this.catalogItemsQueue = new sqs.Queue(this, "product-sqs");
+
+    const catalogBatchProcess = new lambda.Function(this, "catalogBatchProcess", {
+      runtime: lambda.Runtime.NODEJS_20_X,
+      memorySize: 1024,
+      timeout: Duration.seconds(5),
+      handler: "catalogBatchProcess.handler",
+      code: lambda.Code.fromAsset(path.join(__dirname, "./")),
+      environment: {
+        PRODUCTS_TABLE: PRODUCTS_TABLE_NAME,
+        STOCK_TABLE: STOCK_TABLE_NAME,
+      },
+    })
+
+    catalogBatchProcess.addEventSource(new SqsEventSource(this.catalogItemsQueue, {
+      batchSize: 5,
+    }))
+
+    productsTable.grantWriteData(catalogBatchProcess);
+    stockTable.grantWriteData(catalogBatchProcess);
+
+    const createProductTopic = new sns.Topic(this, "create-product-topic")
+
+    const notificationEmail = process.env.NOTIFICATION_EMAIL ?? 'alvaro.morata@gmail.com';
+    createProductTopic.addSubscription(
+      new subscriptions.EmailSubscription(notificationEmail)
+    );
+
+    catalogBatchProcess.addEnvironment('CREATE_PRODUCT_TOPIC_ARN', createProductTopic.topicArn);
+
+    createProductTopic.grantPublish(catalogBatchProcess);
 
     this.apiDomain = `${api.restApiId}.execute-api.${this.region}.amazonaws.com`;
 
@@ -96,6 +131,12 @@ export class ProductServiceStack extends Stack {
       value: api.url,
       description: 'Products API Gateway URL',
       exportName: 'ProductsApiUrl',
+    });
+
+    new CfnOutput(this, 'CatalogItemsQueueUrl', {
+      value: this.catalogItemsQueue.queueUrl,
+      description: 'SQS Queue URL for catalog batch processing',
+      exportName: 'CatalogItemsQueueUrl',
     });
   }
 }
