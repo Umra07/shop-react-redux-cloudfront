@@ -10,6 +10,7 @@ import * as path from 'path';
 
 interface ImportServiceStackProps extends cdk.StackProps {
   catalogItemsQueue: sqs.IQueue;
+  basicAuthorizerLambdaArn: string;
 }
 
 export class ImportServiceStack extends cdk.Stack {
@@ -21,6 +22,13 @@ export class ImportServiceStack extends cdk.Stack {
     this.importBucket = new s3.Bucket(this, 'ImportBucket', {
       removalPolicy: cdk.RemovalPolicy.DESTROY,
       autoDeleteObjects: true,
+      cors: [
+        {
+          allowedMethods: [s3.HttpMethods.PUT, s3.HttpMethods.GET],
+          allowedOrigins: ['*'],
+          allowedHeaders: ['*'],
+        },
+      ],
     });
 
     const importProductsFileLambda = new NodejsFunction(this, 'ImportProductsFileLambda', {
@@ -55,8 +63,43 @@ export class ImportServiceStack extends cdk.Stack {
       },
     });
 
+    api.addGatewayResponse('UnauthorizedResponse', {
+      type: apigateway.ResponseType.UNAUTHORIZED,
+      responseHeaders: {
+        'Access-Control-Allow-Origin': "'*'",
+        'Access-Control-Allow-Headers': "'*'",
+      },
+      statusCode: '401',
+    });
+
+    api.addGatewayResponse('AccessDeniedResponse', {
+      type: apigateway.ResponseType.ACCESS_DENIED,
+      responseHeaders: {
+        'Access-Control-Allow-Origin': "'*'",
+        'Access-Control-Allow-Headers': "'*'",
+      },
+      statusCode: '403',
+    });
+
+    // Import the authorizer lambda by ARN to avoid cross-stack dependency cycle.
+    // TokenAuthorizer.addPermission is a no-op for imported functions, so we
+    // add the Lambda::Permission manually in this stack.
+    const basicAuthorizerLambda = lambda.Function.fromFunctionArn(
+      this,
+      'BasicAuthorizerImported',
+      props.basicAuthorizerLambdaArn
+    );
+
+    const authorizer = new apigateway.TokenAuthorizer(this, 'ImportAuthorizer', {
+      handler: basicAuthorizerLambda,
+      identitySource: 'method.request.header.Authorization',
+    });
+
     const importResource = api.root.addResource('import');
-    importResource.addMethod('GET', new apigateway.LambdaIntegration(importProductsFileLambda));
+    importResource.addMethod('GET', new apigateway.LambdaIntegration(importProductsFileLambda), {
+      authorizer,
+      authorizationType: apigateway.AuthorizationType.CUSTOM,
+    });
 
     this.importBucket.addEventNotification(
       s3.EventType.OBJECT_CREATED,

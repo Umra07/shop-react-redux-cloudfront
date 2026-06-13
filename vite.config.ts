@@ -7,6 +7,10 @@ import * as path from "path";
 
 // https://vitejs.dev/config/
 export default defineConfig({
+  build: {
+    outDir: path.resolve(__dirname, "infra/resources/build"),
+    emptyOutDir: true,
+  },
   resolve: {
     alias: {
       "~": path.resolve(__dirname, "src"),

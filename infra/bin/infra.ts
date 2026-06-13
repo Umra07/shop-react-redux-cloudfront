@@ -3,11 +3,14 @@ import * as cdk from 'aws-cdk-lib/core';
 import { DeployWebAppStack } from '../lib/deploy-web-app-stack';
 import { ProductServiceStack } from "../lib/product-service/product-service-stack";
 import { ImportServiceStack } from '../lib/import-service/import-service-stack';
+import { AuthorizationServiceStack } from '../lib/authorization-service/authorization-service-stack';
 
 const app = new cdk.App();
 const productServiceStack = new ProductServiceStack(app, "ProductServiceStack", {});
+const authorizationServiceStack = new AuthorizationServiceStack(app, "AuthorizationServiceStack", {});
 const importServiceStack = new ImportServiceStack(app, "ImportServiceStack", {
   catalogItemsQueue: productServiceStack.catalogItemsQueue,
+  basicAuthorizerLambdaArn: authorizationServiceStack.basicAuthorizerLambda.functionArn,
 })
 new DeployWebAppStack(app, 'InfraStack', {
   apiDomainName: productServiceStack.apiDomain,
