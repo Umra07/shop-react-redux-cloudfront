@@ -284,7 +284,7 @@
      }
     ],
     "SourceObjectKeys": [
-     "db341b10f08fe8bdb5e4b4f2433536ed77abc83f495bf35eed91ab717df84e88.zip"
+     "4498ebb80ae8bb0d67bcdaf4757bf6ad9b6976d546768bb6e23248d48a31ebb0.zip"
     ],
     "DestinationBucketName": {
      "Ref": "deploymentFrontendBucket67CEB713"
