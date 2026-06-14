@@ -1,9 +1,12 @@
 import { rest } from "msw";
 import API_PATHS from "~/constants/apiPaths";
 import { availableProducts, orders, products, cart } from "~/mocks/data";
+import { Cart } from "~/models/Cart";
 import { CartItem } from "~/models/CartItem";
 import { Order } from "~/models/Order";
 import { AvailableProduct, Product } from "~/models/Product";
+
+let mockCart: Cart = { ...cart, items: [...cart.items] };
 
 export const handlers = [
   rest.get(`${API_PATHS.product}/products`, (req, res, ctx) => {
@@ -31,10 +34,20 @@ export const handlers = [
     );
   }),
   rest.get(`${API_PATHS.cart}/profile/cart`, (req, res, ctx) => {
-    return res(ctx.status(200), ctx.delay(), ctx.json<CartItem[]>(cart));
+    return res(ctx.status(200), ctx.delay(), ctx.json<Cart>(mockCart));
   }),
   rest.put(`${API_PATHS.cart}/profile/cart`, (req, res, ctx) => {
-    return res(ctx.status(200));
+    const body = req.body as CartItem;
+    const productId = body.product.id;
+    const existing = mockCart.items.find((i) => i.product.id === productId);
+    if (body.count === 0) {
+      mockCart = { ...mockCart, items: mockCart.items.filter((i) => i.product.id !== productId) };
+    } else if (existing) {
+      mockCart = { ...mockCart, items: mockCart.items.map((i) => i.product.id === productId ? { ...i, count: body.count } : i) };
+    } else {
+      mockCart = { ...mockCart, items: [...mockCart.items, body] };
+    }
+    return res(ctx.status(200), ctx.json<Cart>(mockCart));
   }),
   rest.get(`${API_PATHS.order}/order`, (req, res, ctx) => {
     return res(ctx.status(200), ctx.delay(), ctx.json<Order[]>(orders));
